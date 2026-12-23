@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Подбор запчастей и смета ремонта</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/navbar :: navbar(${activePage})}"></div>
+    <div class="main-wrapper">
+        <main class="container">
+            <div class="page-header">
+                <div class="page-title-group">
+                    <h1>Автоматический подбор запчастей и смета ремонта <span class="table-pill">PartSelectionService</span></h1>
+                    <p class="page-subtitle">Оценка степени износа по нормативам, ранжирование совместимых деталей и расчёт стоимости ремонта по осмотру.</p>
+                </div>
+            </div>
+
+            <div th:replace="~{fragments/navbar :: alerts}"></div>
+
+            <div class="crud-layout" style="margin-bottom: 28px;">
+                <section class="card">
+                    <h2>1. Параметры подбора</h2>
+                    <form th:action="@{/selection}" th:object="${form}" method="post">
+                        <div class="form-group">
+                            <label for="modelId">Модель автомобиля</label>
+                            <select id="modelId" th:field="*{modelId}">
+                                <option value="">— Выберите модель —</option>
+                                <option th:each="m : ${models}" th:value="${m.id}" th:text="${m.displayName}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{modelId}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="categoryId">Категория узла</label>
+                            <select id="categoryId" th:field="*{categoryId}">
+                                <option value="">— Выберите категорию —</option>
+                                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.categoryName}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{categoryId}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="measuredWearPct">Измеренный износ узла (%)</label>
+                            <input id="measuredWearPct" type="number" step="0.01" min="0" max="100" th:field="*{measuredWearPct}">
+                            <p class="field-error" th:errors="*{measuredWearPct}"></p>
+                        </div>
+                        <div class="checkbox-row">
+                            <input id="preferOem" type="checkbox" th:field="*{preferOem}">
+                            <label for="preferOem">Сначала показывать оригиналы (OEM)</label>
+                        </div>
+                        <div class="checkbox-row">
+                            <input id="onlyInStock" type="checkbox" th:field="*{onlyInStock}">
+                            <label for="onlyInStock">Только запчасти в наличии на складе</label>
+                        </div>
+                        <button type="submit" style="width:100%;">Подобрать запчасти</button>
+                    </form>
+                </section>
+
+                <section class="card">
+                    <h2>Результат подбора</h2>
+                    <div th:if="${selectionResult == null}" class="empty-state">
+                        Выберите модель автомобиля, категорию узла и введите процент износа слева, чтобы система определила срочность замены и подобрала совместимые детали.
+                    </div>
+                    <div th:if="${selectionResult != null}">
+                        <div class="card-header" style="margin-bottom:12px;">
+                            <div>
+                                <strong style="font-size:16px;" th:text="${selectionResult.modelDisplayName}"></strong>
+                                <span class="muted"> — </span>
+                                <span th:text="${selectionResult.categoryName}"></span>
+                            </div>
+                            <span class="badge"
+                                  th:classappend="${selectionResult.urgency == 'Критическая' ? 'badge-crit' : (selectionResult.urgency == 'Плановая' ? 'badge-warn' : 'badge-ok')}"
+                                  th:text="${selectionResult.urgency}"></span>
+                        </div>
+                        <p style="margin:0 0 8px; font-weight:500;" th:text="${selectionResult.verdictMessage}"></p>
+                        <p class="muted" style="font-size:13px; margin:0 0 16px;">
+                            Порог безопасности: <strong th:text="${selectionResult.maxSafeWearPct} + ' %'"></strong>
+                            <span th:if="${selectionResult.normFromDatabase}">(из таблицы <code>wear_norms</code><span th:if="${selectionResult.recommendedReplaceKm != null}" th:text="', регламент ' + ${selectionResult.recommendedReplaceKm} + ' км'"></span>)</span>
+                            <span th:unless="${selectionResult.normFromDatabase}">(норматив по умолчанию — в <code>wear_norms</code> запись для этой пары не задана)</span>
+                        </p>
+
+                        <div th:if="${#lists.isEmpty(selectionResult.recommendedParts)}" class="alert alert-error" style="justify-content:space-between; flex-wrap:wrap;">
+                            <span>Для этой модели в таблице <code>part_compatibility</code> пока не привязаны запчасти данной категории.</span>
+                            <a class="btn btn-sm btn-secondary" th:href="@{/compatibility}">Добавить связь в «8. Совместимость» →</a>
+                        </div>
+
+                        <div class="table-wrap" th:unless="${#lists.isEmpty(selectionResult.recommendedParts)}">
+                            <table>
+                                <thead>
+                                <tr>
+                                    <th>Артикул</th>
+                                    <th>Наименование</th>
+                                    <th>Бренд</th>
+                                    <th>Тип</th>
+                                    <th>Цена</th>
+                                    <th>Наличие</th>
+                                    <th>Примечания</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="p : ${selectionResult.recommendedParts}">
+                                    <td><span class="code-chip" th:text="${p.articleOem}"></span></td>
+                                    <td><strong th:text="${p.partName}"></strong></td>
+                                    <td th:text="${p.manufacturerBrand}"></td>
+                                    <td>
+                                        <span th:if="${p.isOem}" class="badge badge-ok">OEM</span>
+                                        <span th:unless="${p.isOem}" class="badge badge-neutral">Аналог</span>
+                                    </td>
+                                    <td class="price-text" th:text="${p.unitPrice} + ' ₽'"></td>
+                                    <td>
+                                        <span th:if="${p.inStock}" class="badge badge-ok" th:text="${p.stockQuantity} + ' шт.'"></span>
+                                        <span th:unless="${p.inStock}" class="badge badge-crit">Нет на складе</span>
+                                    </td>
+                                    <td th:text="${p.installationNotes != null ? p.installationNotes : '—'}"></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Other parts of the same category in warehouse (helpful hint) -->
+                        <div th:unless="${#lists.isEmpty(selectionResult.otherCategoryParts)}" style="margin-top: 20px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+                                <strong style="font-size:13.5px; color:#334155;">Другие запчасти этой категории на складе (не привязаны к выбранной модели):</strong>
+                                <a class="btn btn-sm btn-edit" th:href="@{/compatibility}">Настроить совместимость</a>
+                            </div>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                    <tr>
+                                        <th>Артикул</th>
+                                        <th>Наименование</th>
+                                        <th>Бренд</th>
+                                        <th>Цена</th>
+                                        <th>Склад</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr th:each="op : ${selectionResult.otherCategoryParts}">
+                                        <td><span class="code-chip" th:text="${op.articleOem}"></span></td>
+                                        <td th:text="${op.partName}"></td>
+                                        <td th:text="${op.manufacturerBrand}"></td>
+                                        <td class="price-text" th:text="${op.unitPrice} + ' ₽'"></td>
+                                        <td>
+                                            <span th:if="${op.inStock}" class="badge badge-ok" th:text="${op.stockQuantity} + ' шт.'"></span>
+                                            <span th:unless="${op.inStock}" class="badge badge-crit">0 шт.</span>
+                                        </td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="card">
+                <div class="card-header">
+                    <h2>2. Расчёт дефектовочной сметы по диагностическому осмотру</h2>
+                </div>
+                <form th:action="@{/selection}" method="get" class="search-bar" style="align-items:center;">
+                    <select name="inspectionId" style="max-width:480px;">
+                        <option value="">— Выберите проведённый осмотр —</option>
+                        <option th:each="ins : ${inspections}"
+                                th:value="${ins.id}"
+                                th:text="${ins.displayLabel}"
+                                th:selected="${selectedInspectionId != null and selectedInspectionId == ins.id}"></option>
+                    </select>
+                    <button type="submit">Рассчитать смету</button>
+                </form>
+
+                <div th:if="${estimate != null}">
+                    <div class="stats-grid" style="margin-top:18px; margin-bottom:18px;">
+                        <div class="stat-card" style="cursor:default; border-top-color:#2563eb;">
+                            <div class="stat-label">Итого запчасти (Крит. + План.)</div>
+                            <div class="stat-value" style="color:#2563eb;" th:text="${estimate.totalRepairPartsCost} + ' ₽'">0 ₽</div>
+                            <div class="stat-footer"><span class="stat-table-name" th:text="${estimate.carDisplayName}"></span></div>
+                        </div>
+                        <div class="stat-card" style="cursor:default; border-top-color:#dc2626;">
+                            <div class="stat-label">Критическая замена</div>
+                            <div class="stat-value" style="color:#dc2626;" th:text="${estimate.criticalPartsCost} + ' ₽'">0 ₽</div>
+                            <div class="stat-footer"><span class="stat-table-name" th:text="'Позиций: ' + ${estimate.criticalCount}"></span></div>
+                        </div>
+                        <div class="stat-card" style="cursor:default; border-top-color:#0f172a;">
+                            <div class="stat-label">Позиции по срочности</div>
+                            <div class="stat-value" style="font-size:19px;"
+                                 th:text="'Крит: ' + ${estimate.criticalCount} + ' / План: ' + ${estimate.plannedCount} + ' / Норма: ' + ${estimate.normalCount}"></div>
+                            <div class="stat-footer"><span class="stat-table-name" th:text="'Диагност: ' + ${estimate.inspectorFio}"></span></div>
+                        </div>
+                        <div class="stat-card" style="cursor:default; border-top-color:#16a34a;">
+                            <div class="stat-label">Дефицит на складе</div>
+                            <div class="stat-value" th:style="${estimate.missingStockCount > 0 ? 'color:#dc2626;' : 'color:#166534;'}"
+                                 th:text="${estimate.missingStockCount}">0</div>
+                            <div class="stat-footer"><span class="stat-table-name">Требуют заказа поставщику</span></div>
+                        </div>
+                    </div>
+
+                    <div th:if="${#lists.isEmpty(estimate.items)}" class="empty-state">
+                        По этому осмотру пока нет записей в таблице дефектовки.
+                    </div>
+                    <div class="table-wrap" th:unless="${#lists.isEmpty(estimate.items)}">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Категория узла</th>
+                                <th>Износ</th>
+                                <th>Срочность</th>
+                                <th>Рекомендованная запчасть</th>
+                                <th>Цена</th>
+                                <th>Наличие</th>
+                                <th>В смете</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="row : ${estimate.items}">
+                                <td><strong th:text="${row.categoryName}"></strong></td>
+                                <td class="wear-cell">
+                                    <span class="wear-val" th:text="${row.measuredWearPct} + ' %'"></span>
+                                    <div class="wear-track">
+                                        <div class="wear-fill"
+                                             th:classappend="${row.replacementUrgency == 'Критическая' ? ' wear-fill-crit' : (row.replacementUrgency == 'Плановая' ? ' wear-fill-warn' : ' wear-fill-ok')}"
+                                             th:style="'width:' + ${row.measuredWearPct} + '%'"></div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge"
+                                          th:classappend="${row.replacementUrgency == 'Критическая' ? 'badge-crit' : (row.replacementUrgency == 'Плановая' ? 'badge-warn' : 'badge-ok')}"
+                                          th:text="${row.replacementUrgency}"></span>
+                                </td>
+                                <td th:text="${row.recommendedPartLabel}"></td>
+                                <td class="price-text" th:text="${row.unitPrice} + ' ₽'"></td>
+                                <td>
+                                    <span th:if="${row.inStock}" class="badge badge-ok">В наличии</span>
+                                    <span th:unless="${row.inStock}" class="badge badge-neutral">Нет / не выбрана</span>
+                                </td>
+                                <td>
+                                    <span th:if="${row.includedInEstimate}" class="badge badge-ok">Да</span>
+                                    <span th:unless="${row.includedInEstimate}" class="badge badge-neutral">Нет</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ошибка выполнения операции</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/navbar :: navbar('none')}"></div>
+    <div class="main-wrapper">
+        <main class="container">
+            <section class="card" style="max-width: 640px; margin: 24px auto;">
+                <h1 style="margin-top:0;" th:text="${title != null ? title : 'Произошла ошибка'}">Ошибка</h1>
+                <p class="alert alert-error" th:text="${message != null ? message : 'Не удалось выполнить запрос.'}"></p>
+                <a class="btn" th:href="@{/}">Вернуться на главную панель</a>
+            </section>
+        </main>
+    </div>
+</div>
+</body>
+</html>

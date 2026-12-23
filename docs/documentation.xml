@@ -1,0 +1,362 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="documentation.xsl"?>
+<projectDocumentation version="1.0.0">
+    <metadata>
+        <title>XML-документация проекта CarService CRUD</title>
+        <summary>Веб-приложение на базе Spring Boot, Spring Web MVC, Thymeleaf, Spring Data JPA и REST API для управления базой данных автосервиса и автоматизированного подбора автозапчастей (PostgreSQL, 3НФ, 9 связных таблиц).</summary>
+        <stack>Java 21, Spring Boot 4.2.0, Spring Web MVC, Spring Data JPA, Hibernate, Jakarta Bean Validation, Thymeleaf, PostgreSQL 16, Maven</stack>
+        <architecture>Многослойная архитектура: Controller (MVC и REST) -&gt; Service (бизнес-логика и транзакции) -&gt; Repository (Spring Data JPA) -&gt; Entity (PostgreSQL).</architecture>
+    </metadata>
+
+    <database engine="PostgreSQL 16" schema="car_service" normalForm="3NF">
+        <tables>
+            <table name="car_brands">
+                <summary>Справочник марок автомобилей.</summary>
+                <columns>
+                    <column name="brand_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор марки.</column>
+                    <column name="brand_name" type="VARCHAR(50) NOT NULL UNIQUE">Наименование марки.</column>
+                    <column name="country_origin" type="VARCHAR(50) NOT NULL">Страна происхождения марки.</column>
+                </columns>
+            </table>
+            <table name="car_models">
+                <summary>Справочник моделей автомобилей, связанный с марками (1:M).</summary>
+                <columns>
+                    <column name="model_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор модели.</column>
+                    <column name="brand_id" type="INT NOT NULL FK -&gt; car_brands(brand_id)">Ссылка на марку автомобиля (ON DELETE RESTRICT).</column>
+                    <column name="model_name" type="VARCHAR(50) NOT NULL">Название модели.</column>
+                    <column name="generation" type="VARCHAR(30)">Поколение модели (опционально).</column>
+                    <column name="body_type" type="VARCHAR(30) NOT NULL">Тип кузова (по умолчанию «Седан»).</column>
+                </columns>
+            </table>
+            <table name="cars">
+                <summary>Реестр обслуживаемых автомобилей клиентов.</summary>
+                <columns>
+                    <column name="vin" type="CHAR(17) PRIMARY KEY">17-символьный VIN-номер автомобиля.</column>
+                    <column name="model_id" type="INT NOT NULL FK -&gt; car_models(model_id)">Ссылка на модель автомобиля.</column>
+                    <column name="license_plate" type="VARCHAR(15) NOT NULL UNIQUE">Государственный регистрационный знак.</column>
+                    <column name="production_year" type="INT NOT NULL">Год выпуска (1950..2030).</column>
+                    <column name="current_mileage" type="INT NOT NULL">Текущий пробег в километрах (&gt;= 0).</column>
+                </columns>
+            </table>
+            <table name="car_inspections">
+                <summary>Журнал диагностических осмотров автомобилей.</summary>
+                <columns>
+                    <column name="inspection_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор осмотра.</column>
+                    <column name="vin" type="CHAR(17) NOT NULL FK -&gt; cars(vin)">Ссылка на автомобиль (ON DELETE CASCADE).</column>
+                    <column name="inspection_date" type="TIMESTAMP">Дата и время проведения осмотра.</column>
+                    <column name="odometer_value" type="INT NOT NULL">Показания одометра на момент осмотра (&gt;= 0).</column>
+                    <column name="inspector_fio" type="VARCHAR(100) NOT NULL">ФИО мастера-диагноста.</column>
+                    <column name="general_verdict" type="TEXT">Итоговое заключение по осмотру.</column>
+                </columns>
+            </table>
+            <table name="part_categories">
+                <summary>Функциональные категории узлов и запасных частей.</summary>
+                <columns>
+                    <column name="category_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор категории.</column>
+                    <column name="category_name" type="VARCHAR(80) NOT NULL UNIQUE">Название категории узла.</column>
+                    <column name="system_type" type="VARCHAR(50) NOT NULL">Система автомобиля (Тормозная система, Подвеска, Двигатель и др.).</column>
+                    <column name="description" type="TEXT">Подробное описание категории.</column>
+                </columns>
+            </table>
+            <table name="wear_norms">
+                <summary>Нормативы предельного износа и регламентных пробегов замены.</summary>
+                <columns>
+                    <column name="norm_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор норматива.</column>
+                    <column name="category_id" type="INT NOT NULL FK -&gt; part_categories(category_id)">Категория узла (ON DELETE CASCADE).</column>
+                    <column name="model_id" type="INT NOT NULL FK -&gt; car_models(model_id)">Модель автомобиля (ON DELETE CASCADE).</column>
+                    <column name="max_safe_wear_pct" type="NUMERIC(5,2) NOT NULL">Максимально допустимый процент износа (0..100).</column>
+                    <column name="recommended_replace_km" type="INT NOT NULL">Рекомендуемый пробег до замены в км (&gt; 0).</column>
+                </columns>
+            </table>
+            <table name="parts">
+                <summary>Складской каталог запасных частей с OEM-артикулами и ценами.</summary>
+                <columns>
+                    <column name="part_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор запчасти.</column>
+                    <column name="article_oem" type="VARCHAR(40) NOT NULL UNIQUE">Уникальный артикул производителя/OEM.</column>
+                    <column name="category_id" type="INT NOT NULL FK -&gt; part_categories(category_id)">Категория запчасти.</column>
+                    <column name="part_name" type="VARCHAR(120) NOT NULL">Наименование детали.</column>
+                    <column name="manufacturer_brand" type="VARCHAR(60) NOT NULL">Бренд производителя детали.</column>
+                    <column name="unit_price" type="NUMERIC(10,2) NOT NULL">Цена за единицу (&gt;= 0).</column>
+                    <column name="stock_quantity" type="INT NOT NULL">Остаток на складе (&gt;= 0).</column>
+                </columns>
+            </table>
+            <table name="part_compatibility">
+                <summary>Таблица связи многие-ко-многим (M:M) между запчастями и моделями автомобилей.</summary>
+                <columns>
+                    <column name="compatibility_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор записи совместимости.</column>
+                    <column name="part_id" type="INT NOT NULL FK -&gt; parts(part_id)">Запчасть (ON DELETE CASCADE).</column>
+                    <column name="model_id" type="INT NOT NULL FK -&gt; car_models(model_id)">Совместимая модель (ON DELETE CASCADE).</column>
+                    <column name="is_oem" type="BOOLEAN NOT NULL">Признак оригинальной детали.</column>
+                    <column name="installation_notes" type="VARCHAR(150)">Примечания по установке.</column>
+                </columns>
+            </table>
+            <table name="inspection_parts">
+                <summary>Дефектовочная ведомость по результатам осмотра с подбором запчасти и оценкой срочности.</summary>
+                <columns>
+                    <column name="record_id" type="SERIAL PRIMARY KEY">Уникальный идентификатор позиции дефектовки.</column>
+                    <column name="inspection_id" type="INT NOT NULL FK -&gt; car_inspections(inspection_id)">Осмотр (ON DELETE CASCADE).</column>
+                    <column name="category_id" type="INT NOT NULL FK -&gt; part_categories(category_id)">Проверяемая категория узла (ON DELETE RESTRICT).</column>
+                    <column name="measured_wear_pct" type="NUMERIC(5,2) NOT NULL">Измеренный износ в процентах (0..100).</column>
+                    <column name="recommended_part_id" type="INT FK -&gt; parts(part_id)">Рекомендованная запчасть (ON DELETE SET NULL).</column>
+                    <column name="replacement_urgency" type="VARCHAR(30) NOT NULL">Срочность замены: Норма, Плановая или Критическая.</column>
+                </columns>
+            </table>
+        </tables>
+    </database>
+
+    <modules>
+        <module name="core" table="—">
+            <summary>Точка входа, панель управления и глобальная обработка ошибок MVC и REST.</summary>
+            <routes mvc="/" rest="/api/*"/>
+            <classes>
+                <class name="org.example.carservice.CarServiceApplication" role="Application">
+                    <summary>Главный класс Spring Boot, запускающий веб-приложение.</summary>
+                    <methods>
+                        <method signature="main(String[] args)">Точка входа JVM.</method>
+                    </methods>
+                </class>
+                <class name="org.example.carservice.dashboard.DashboardController" role="MVC Controller">
+                    <summary>Отображает сводку по количеству записей во всех 9 таблицах и список критических дефектов.</summary>
+                    <methods>
+                        <method signature="index(Model model)">Формирует главную страницу /.</method>
+                    </methods>
+                </class>
+                <class name="org.example.carservice.exception.GlobalMvcExceptionHandler" role="MVC Exception Handler">
+                    <summary>Перехватывает ResourceNotFoundException (404) и DataIntegrityViolationException (409) для HTML-страниц.</summary>
+                </class>
+                <class name="org.example.carservice.exception.GlobalRestExceptionHandler" role="REST Exception Handler">
+                    <summary>Формирует JSON-ответы об ошибках 400 (валидация), 404 (не найдено), 409 (конфликт БД) для REST API.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="brand" table="car_brands">
+            <summary>Полный CRUD и поиск по справочнику марок автомобилей.</summary>
+            <routes mvc="/brands" rest="/api/brands"/>
+            <classes>
+                <class name="org.example.carservice.brand.entity.CarBrand" role="Entity">
+                    <summary>Сущность JPA для таблицы car_brands.</summary>
+                </class>
+                <class name="org.example.carservice.brand.dto.CarBrandForm" role="Form DTO">
+                    <summary>Форма с валидацией @NotBlank и @Size(max = 50).</summary>
+                </class>
+                <class name="org.example.carservice.brand.service.CarBrandService" role="Service">
+                    <summary>Операции поиска, создания, обновления и удаления с проверкой уникальности brand_name.</summary>
+                    <methods>
+                        <method signature="findAll()">Возвращает все марки по алфавиту.</method>
+                        <method signature="search(String search)">Фильтрует марки по подстроке названия.</method>
+                        <method signature="create(CarBrandForm form)">Создаёт новую марку.</method>
+                        <method signature="update(Integer id, CarBrandForm form)">Обновляет марку.</method>
+                        <method signature="delete(Integer id)">Удаляет марку.</method>
+                    </methods>
+                </class>
+                <class name="org.example.carservice.brand.controller.CarBrandController" role="MVC Controller">
+                    <summary>Обрабатывает GET /brands, POST /brands, GET/POST /brands/{id}/edit, POST /brands/{id}/delete.</summary>
+                </class>
+                <class name="org.example.carservice.brand.controller.CarBrandRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/brands.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="model" table="car_models">
+            <summary>Полный CRUD по моделям автомобилей с выбором марки из справочника.</summary>
+            <routes mvc="/models" rest="/api/models"/>
+            <classes>
+                <class name="org.example.carservice.model.entity.CarModel" role="Entity">
+                    <summary>Сущность JPA для таблицы car_models со связью @ManyToOne к CarBrand.</summary>
+                </class>
+                <class name="org.example.carservice.model.dto.CarModelForm" role="Form DTO">
+                    <summary>Форма с валидацией обязательной марки, названия модели, поколения и типа кузова.</summary>
+                </class>
+                <class name="org.example.carservice.model.service.CarModelService" role="Service">
+                    <summary>CRUD-операции и связывание с существующей маркой.</summary>
+                </class>
+                <class name="org.example.carservice.model.controller.CarModelController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /models и защищает от дубликатов и FK-конфликтов.</summary>
+                </class>
+                <class name="org.example.carservice.model.controller.CarModelRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/models.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="car" table="cars">
+            <summary>Полный CRUD по реестру автомобилей с проверкой 17-значного VIN, года выпуска и пробега.</summary>
+            <routes mvc="/cars" rest="/api/cars"/>
+            <classes>
+                <class name="org.example.carservice.car.entity.Car" role="Entity">
+                    <summary>Сущность JPA для таблицы cars (PK — строковый VIN длиной 17 символов).</summary>
+                </class>
+                <class name="org.example.carservice.car.dto.CarForm" role="Form DTO">
+                    <summary>Валидация VIN (@Pattern 17 символов), года (1950–2030), пробега (&gt;= 0) и госномера.</summary>
+                </class>
+                <class name="org.example.carservice.car.service.CarService" role="Service">
+                    <summary>Регистрация, редактирование и удаление автомобилей с проверкой уникальности VIN и госномера.</summary>
+                </class>
+                <class name="org.example.carservice.car.controller.CarController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /cars.</summary>
+                </class>
+                <class name="org.example.carservice.car.controller.CarRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/cars.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="inspection" table="car_inspections">
+            <summary>Полный CRUD по журналу диагностических осмотров автомобилей.</summary>
+            <routes mvc="/inspections" rest="/api/inspections"/>
+            <classes>
+                <class name="org.example.carservice.inspection.entity.CarInspection" role="Entity">
+                    <summary>Сущность JPA для таблицы car_inspections со связью @ManyToOne к Car.</summary>
+                </class>
+                <class name="org.example.carservice.inspection.dto.CarInspectionForm" role="Form DTO">
+                    <summary>Валидация выбранного автомобиля, даты осмотра, одометра (&gt;= 0) и ФИО диагноста.</summary>
+                </class>
+                <class name="org.example.carservice.inspection.service.CarInspectionService" role="Service">
+                    <summary>CRUD-операции по осмотрам с сортировкой по дате по убыванию.</summary>
+                </class>
+                <class name="org.example.carservice.inspection.controller.CarInspectionController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /inspections.</summary>
+                </class>
+                <class name="org.example.carservice.inspection.controller.CarInspectionRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/inspections.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="category" table="part_categories">
+            <summary>Полный CRUD по справочнику функциональных категорий узлов.</summary>
+            <routes mvc="/categories" rest="/api/categories"/>
+            <classes>
+                <class name="org.example.carservice.category.entity.PartCategory" role="Entity">
+                    <summary>Сущность JPA для таблицы part_categories.</summary>
+                </class>
+                <class name="org.example.carservice.category.dto.PartCategoryForm" role="Form DTO">
+                    <summary>Валидация уникального названия категории, системы автомобиля и описания.</summary>
+                </class>
+                <class name="org.example.carservice.category.service.PartCategoryService" role="Service">
+                    <summary>CRUD-операции с проверкой уникальности category_name.</summary>
+                </class>
+                <class name="org.example.carservice.category.controller.PartCategoryController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /categories.</summary>
+                </class>
+                <class name="org.example.carservice.category.controller.PartCategoryRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/categories.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="wearnorm" table="wear_norms">
+            <summary>Полный CRUD по нормативам износа для связки «категория — модель».</summary>
+            <routes mvc="/wear-norms" rest="/api/wear-norms"/>
+            <classes>
+                <class name="org.example.carservice.wearnorm.entity.WearNorm" role="Entity">
+                    <summary>Сущность JPA для таблицы wear_norms со связями @ManyToOne к PartCategory и CarModel.</summary>
+                </class>
+                <class name="org.example.carservice.wearnorm.dto.WearNormForm" role="Form DTO">
+                    <summary>Валидация процента износа (0.00..100.00) и интервала замены (&gt;= 1 км).</summary>
+                </class>
+                <class name="org.example.carservice.wearnorm.service.WearNormService" role="Service">
+                    <summary>CRUD-операции по нормативам износа.</summary>
+                </class>
+                <class name="org.example.carservice.wearnorm.controller.WearNormController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /wear-norms.</summary>
+                </class>
+                <class name="org.example.carservice.wearnorm.controller.WearNormRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/wear-norms.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="part" table="parts">
+            <summary>Полный CRUD и поиск по складскому каталогу автозапчастей.</summary>
+            <routes mvc="/parts" rest="/api/parts"/>
+            <classes>
+                <class name="org.example.carservice.part.entity.Part" role="Entity">
+                    <summary>Сущность JPA для таблицы parts со связью @ManyToOne к PartCategory.</summary>
+                </class>
+                <class name="org.example.carservice.part.dto.PartForm" role="Form DTO">
+                    <summary>Валидация артикула OEM, наименования, производителя, цены (&gt;= 0) и остатка (&gt;= 0).</summary>
+                </class>
+                <class name="org.example.carservice.part.service.PartService" role="Service">
+                    <summary>CRUD-операции и поиск по артикулу или названию с проверкой уникальности article_oem.</summary>
+                </class>
+                <class name="org.example.carservice.part.controller.PartController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /parts.</summary>
+                </class>
+                <class name="org.example.carservice.part.controller.PartRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/parts.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="compatibility" table="part_compatibility">
+            <summary>Полный CRUD по матрице совместимости запчастей и моделей автомобилей (M:M).</summary>
+            <routes mvc="/compatibility" rest="/api/compatibility"/>
+            <classes>
+                <class name="org.example.carservice.compatibility.entity.PartCompatibility" role="Entity">
+                    <summary>Сущность JPA для таблицы part_compatibility со связями к Part и CarModel.</summary>
+                </class>
+                <class name="org.example.carservice.compatibility.dto.PartCompatibilityForm" role="Form DTO">
+                    <summary>Валидация пары «запчасть — модель», признака оригинала (isOem) и примечаний.</summary>
+                </class>
+                <class name="org.example.carservice.compatibility.service.PartCompatibilityService" role="Service">
+                    <summary>CRUD-операции по совместимости запчастей.</summary>
+                </class>
+                <class name="org.example.carservice.compatibility.controller.PartCompatibilityController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /compatibility.</summary>
+                </class>
+                <class name="org.example.carservice.compatibility.controller.PartCompatibilityRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/compatibility.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="defect" table="inspection_parts">
+            <summary>Полный CRUD по дефектовочным ведомостям и подбору рекомендованных запчастей.</summary>
+            <routes mvc="/inspection-parts" rest="/api/inspection-parts"/>
+            <classes>
+                <class name="org.example.carservice.defect.entity.InspectionPart" role="Entity">
+                    <summary>Сущность JPA для таблицы inspection_parts со связями к CarInspection, PartCategory и Part.</summary>
+                </class>
+                <class name="org.example.carservice.defect.dto.InspectionPartForm" role="Form DTO">
+                    <summary>Валидация измеренного износа (0..100%) и срочности замены (Норма/Плановая/Критическая).</summary>
+                </class>
+                <class name="org.example.carservice.defect.service.InspectionPartService" role="Service">
+                    <summary>CRUD-операции и выборка критических дефектов для главной панели.</summary>
+                </class>
+                <class name="org.example.carservice.defect.controller.InspectionPartController" role="MVC Controller">
+                    <summary>Обрабатывает CRUD-запросы по пути /inspection-parts.</summary>
+                </class>
+                <class name="org.example.carservice.defect.controller.InspectionPartRestController" role="REST Controller">
+                    <summary>Предоставляет JSON CRUD API по пути /api/inspection-parts.</summary>
+                </class>
+            </classes>
+        </module>
+
+        <module name="selection" table="wear_norms, part_compatibility, parts, inspection_parts">
+            <summary>Прикладной модуль автоматизированного подбора совместимых автозапчастей по модели ТС и степени износа, а также расчёта дефектовочной сметы ремонта по осмотру.</summary>
+            <routes mvc="/selection" rest="/api/selection"/>
+            <classes>
+                <class name="org.example.carservice.selection.dto.PartSelectionForm" role="Form DTO">
+                    <summary>Параметры подбора: модель, категория узла, измеренный износ (0..100%), фильтры наличия и приоритета OEM.</summary>
+                </class>
+                <class name="org.example.carservice.selection.service.PartSelectionService" role="Service">
+                    <summary>Алгоритм оценки срочности замены по нормативу wear_norms, ранжирования совместимых запчастей и расчёта сметы ремонта.</summary>
+                    <methods>
+                        <method signature="determineUrgency(BigDecimal measuredWearPct, BigDecimal maxSafeWearPct)">Определяет срочность: Критическая (&gt;= нормы), Плановая (&gt;= 70% нормы), Норма.</method>
+                        <method signature="selectParts(PartSelectionForm form)">Подбирает и сортирует совместимые запчасти (наличие -&gt; OEM -&gt; цена).</method>
+                        <method signature="calculateInspectionEstimate(Integer inspectionId)">Формирует смету стоимости критических и плановых запчастей по осмотру и считает складской дефицит.</method>
+                    </methods>
+                </class>
+                <class name="org.example.carservice.selection.controller.PartSelectionController" role="MVC Controller">
+                    <summary>Веб-страница калькулятора подбора запчастей и сметы ремонта (/selection).</summary>
+                </class>
+                <class name="org.example.carservice.selection.controller.PartSelectionRestController" role="REST Controller">
+                    <summary>REST-эндпоинты POST /api/selection/recommend и GET /api/selection/estimate/{inspectionId}.</summary>
+                </class>
+            </classes>
+        </module>
+    </modules>
+</projectDocumentation>

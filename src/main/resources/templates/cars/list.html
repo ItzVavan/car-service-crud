@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Реестр автомобилей — AutoService Pro</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/navbar :: navbar(${activePage})}"></div>
+    <div class="main-wrapper">
+        <main class="container">
+            <div class="page-header">
+                <div class="page-title-group">
+                    <h1>Реестр автомобилей <span class="table-pill">cars</span></h1>
+                    <p class="page-subtitle">Учёт клиентских автомобилей по 17-значному VIN-коду и государственному номеру.</p>
+                </div>
+            </div>
+            <div th:replace="~{fragments/navbar :: alerts}"></div>
+
+            <div class="crud-layout">
+                <section class="card">
+                    <h2>
+                        <span th:text="${editVin == null ? 'Новый автомобиль' : 'Редактирование'}"></span>
+                        <span th:if="${editVin != null}" class="form-mode-badge" th:text="${editVin}"></span>
+                    </h2>
+                    <form th:action="@{${formAction}}" th:object="${form}" method="post">
+                        <div class="form-group">
+                            <label for="vin">VIN-код (17 символов)</label>
+                            <input id="vin" type="text" th:field="*{vin}" maxlength="17" class="mono"
+                                   th:readonly="${editVin != null}" placeholder="Например: JTNB11HK303012345">
+                            <p class="field-error" th:errors="*{vin}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="modelId">Модель автомобиля</label>
+                            <select id="modelId" th:field="*{modelId}">
+                                <option value="">— Выберите модель —</option>
+                                <option th:each="m : ${models}" th:value="${m.id}" th:text="${m.displayName}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{modelId}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="licensePlate">Государственный номер</label>
+                            <input id="licensePlate" type="text" th:field="*{licensePlate}" maxlength="15" placeholder="А123ВС159">
+                            <p class="field-error" th:errors="*{licensePlate}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="productionYear">Год выпуска</label>
+                            <input id="productionYear" type="number" th:field="*{productionYear}" min="1950" max="2030">
+                            <p class="field-error" th:errors="*{productionYear}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="currentMileage">Текущий пробег (км)</label>
+                            <input id="currentMileage" type="number" th:field="*{currentMileage}" min="0">
+                            <p class="field-error" th:errors="*{currentMileage}"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button type="submit" th:text="${editVin == null ? 'Добавить автомобиль' : 'Сохранить изменения'}"></button>
+                            <a th:if="${editVin != null}" class="btn btn-secondary" th:href="@{/cars}">Отмена</a>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card">
+                    <div class="card-header">
+                        <h2>Зарегистрированные автомобили (<span th:text="${#lists.size(cars)}">0</span>)</h2>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>VIN</th>
+                                <th>Модель</th>
+                                <th>Госномер</th>
+                                <th>Год</th>
+                                <th>Пробег</th>
+                                <th>Действия</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${#lists.isEmpty(cars)}">
+                                <td colspan="6" class="empty-state">Автомобилей нет.</td>
+                            </tr>
+                            <tr th:each="item : ${cars}">
+                                <td><span class="code-chip" th:text="${item.vin}"></span></td>
+                                <td><strong th:text="${item.model.displayName}"></strong></td>
+                                <td><span class="plate-badge" th:text="${item.licensePlate}"></span></td>
+                                <td th:text="${item.productionYear}"></td>
+                                <td class="price-text" th:text="${item.currentMileage} + ' км'"></td>
+                                <td class="actions-cell">
+                                    <a class="btn btn-sm btn-edit" th:href="@{/cars/{vin}/edit(vin=${item.vin})}">Изменить</a>
+                                    <form class="inline-form" th:action="@{/cars/{vin}/delete(vin=${item.vin})}" method="post"
+                                          onsubmit="return confirm('Удалить автомобиль и все его осмотры?');">
+                                        <button type="submit" class="btn-danger btn-sm">Удалить</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

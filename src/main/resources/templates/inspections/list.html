@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Журнал осмотров — AutoService Pro</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/navbar :: navbar(${activePage})}"></div>
+    <div class="main-wrapper">
+        <main class="container">
+            <div class="page-header">
+                <div class="page-title-group">
+                    <h1>Журнал диагностических осмотров <span class="table-pill">car_inspections</span></h1>
+                    <p class="page-subtitle">Фиксация визитов автомобилей, показаний одометра и заключений мастера-диагноста.</p>
+                </div>
+            </div>
+            <div th:replace="~{fragments/navbar :: alerts}"></div>
+
+            <div class="crud-layout">
+                <section class="card">
+                    <h2>
+                        <span th:text="${editId == null ? 'Новый осмотр' : 'Редактирование'}"></span>
+                        <span th:if="${editId != null}" class="form-mode-badge" th:text="'№' + ${editId}"></span>
+                    </h2>
+                    <form th:action="@{${formAction}}" th:object="${form}" method="post">
+                        <div class="form-group">
+                            <label for="vin">Автомобиль</label>
+                            <select id="vin" th:field="*{vin}">
+                                <option value="">— Выберите автомобиль —</option>
+                                <option th:each="c : ${cars}" th:value="${c.vin}" th:text="${c.displayLabel}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{vin}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="inspectionDate">Дата и время осмотра</label>
+                            <input id="inspectionDate" type="datetime-local" th:field="*{inspectionDate}">
+                            <p class="field-error" th:errors="*{inspectionDate}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="odometerValue">Показания одометра (км)</label>
+                            <input id="odometerValue" type="number" th:field="*{odometerValue}" min="0">
+                            <p class="field-error" th:errors="*{odometerValue}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="inspectorFio">ФИО диагноста</label>
+                            <input id="inspectorFio" type="text" th:field="*{inspectorFio}" maxlength="100" placeholder="Иванов Иван Иванович">
+                            <p class="field-error" th:errors="*{inspectorFio}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="generalVerdict">Общее заключение</label>
+                            <textarea id="generalVerdict" th:field="*{generalVerdict}" placeholder="Итоги осмотра..."></textarea>
+                            <p class="field-error" th:errors="*{generalVerdict}"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button type="submit" th:text="${editId == null ? 'Добавить осмотр' : 'Сохранить изменения'}"></button>
+                            <a th:if="${editId != null}" class="btn btn-secondary" th:href="@{/inspections}">Отмена</a>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card">
+                    <div class="card-header">
+                        <h2>Проведённые осмотры (<span th:text="${#lists.size(inspections)}">0</span>)</h2>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Автомобиль</th>
+                                <th>Дата</th>
+                                <th>Пробег</th>
+                                <th>Диагност</th>
+                                <th>Заключение</th>
+                                <th>Действия</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${#lists.isEmpty(inspections)}">
+                                <td colspan="7" class="empty-state">Осмотров пока нет.</td>
+                            </tr>
+                            <tr th:each="item : ${inspections}">
+                                <td class="mono muted" th:text="${item.id}"></td>
+                                <td>
+                                    <span class="plate-badge" th:text="${item.car.licensePlate}"></span>
+                                    <div style="font-size:12.5px; margin-top:3px;" th:text="${item.car.model.displayName}"></div>
+                                </td>
+                                <td style="white-space:nowrap;" th:text="${item.formattedDate}"></td>
+                                <td class="price-text" th:text="${item.odometerValue} + ' км'"></td>
+                                <td th:text="${item.inspectorFio}"></td>
+                                <td th:text="${item.generalVerdict != null ? item.generalVerdict : '—'}"></td>
+                                <td class="actions-cell">
+                                    <a class="btn btn-sm btn-secondary" th:href="@{/selection(inspectionId=${item.id})}">Смета</a>
+                                    <a class="btn btn-sm btn-edit" th:href="@{/inspections/{id}/edit(id=${item.id})}">Изменить</a>
+                                    <form class="inline-form" th:action="@{/inspections/{id}/delete(id=${item.id})}" method="post"
+                                          onsubmit="return confirm('Удалить осмотр и связанные позиции дефектовки?');">
+                                        <button type="submit" class="btn-danger btn-sm">Удалить</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

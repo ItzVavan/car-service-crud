@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Каталог запчастей — AutoService Pro</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/navbar :: navbar(${activePage})}"></div>
+    <div class="main-wrapper">
+        <main class="container">
+            <div class="page-header">
+                <div class="page-title-group">
+                    <h1>Каталог автозапчастей <span class="table-pill">parts</span></h1>
+                    <p class="page-subtitle">Складской учёт деталей, OEM-артикулов, производителей, цен и остатков.</p>
+                </div>
+            </div>
+            <div th:replace="~{fragments/navbar :: alerts}"></div>
+
+            <div class="crud-layout">
+                <section class="card">
+                    <h2>
+                        <span th:text="${editId == null ? 'Новая запчасть' : 'Редактирование'}"></span>
+                        <span th:if="${editId != null}" class="form-mode-badge" th:text="'ID #' + ${editId}"></span>
+                    </h2>
+                    <form th:action="@{${formAction}}" th:object="${form}" method="post">
+                        <div class="form-group">
+                            <label for="articleOem">Артикул OEM</label>
+                            <input id="articleOem" type="text" class="mono" th:field="*{articleOem}" maxlength="40" placeholder="04465-33480">
+                            <p class="field-error" th:errors="*{articleOem}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="categoryId">Категория</label>
+                            <select id="categoryId" th:field="*{categoryId}">
+                                <option value="">— Выберите категорию —</option>
+                                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.categoryName}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{categoryId}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="partName">Наименование запчасти</label>
+                            <input id="partName" type="text" th:field="*{partName}" maxlength="120">
+                            <p class="field-error" th:errors="*{partName}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="manufacturerBrand">Производитель</label>
+                            <input id="manufacturerBrand" type="text" th:field="*{manufacturerBrand}" maxlength="60" placeholder="Toyota, TRW, Bosch...">
+                            <p class="field-error" th:errors="*{manufacturerBrand}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="unitPrice">Цена за единицу (₽)</label>
+                            <input id="unitPrice" type="number" step="0.01" min="0" th:field="*{unitPrice}">
+                            <p class="field-error" th:errors="*{unitPrice}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="stockQuantity">Остаток на складе (шт.)</label>
+                            <input id="stockQuantity" type="number" min="0" th:field="*{stockQuantity}">
+                            <p class="field-error" th:errors="*{stockQuantity}"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button type="submit" th:text="${editId == null ? 'Добавить запчасть' : 'Сохранить изменения'}"></button>
+                            <a th:if="${editId != null}" class="btn btn-secondary" th:href="@{/parts}">Отмена</a>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card">
+                    <div class="card-header">
+                        <h2>Складской каталог (<span th:text="${#lists.size(parts)}">0</span>)</h2>
+                    </div>
+                    <form class="search-bar" th:action="@{/parts}" method="get">
+                        <input type="text" name="search" th:value="${search}" placeholder="Поиск по артикулу или названию...">
+                        <button type="submit" class="btn-secondary">Найти</button>
+                        <a th:if="${search != null and !search.isEmpty()}" class="btn btn-secondary" th:href="@{/parts}">Сбросить</a>
+                    </form>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Артикул</th>
+                                <th>Наименование</th>
+                                <th>Категория</th>
+                                <th>Бренд</th>
+                                <th>Цена</th>
+                                <th>Склад</th>
+                                <th>Действия</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${#lists.isEmpty(parts)}">
+                                <td colspan="8" class="empty-state">Запчастей не найдено.</td>
+                            </tr>
+                            <tr th:each="item : ${parts}">
+                                <td class="mono muted" th:text="${item.id}"></td>
+                                <td><span class="code-chip" th:text="${item.articleOem}"></span></td>
+                                <td><strong th:text="${item.partName}"></strong></td>
+                                <td th:text="${item.category.categoryName}"></td>
+                                <td th:text="${item.manufacturerBrand}"></td>
+                                <td class="price-text" th:text="${item.unitPrice} + ' ₽'"></td>
+                                <td>
+                                    <span th:if="${item.stockQuantity > 0}" class="badge badge-ok" th:text="${item.stockQuantity} + ' шт.'"></span>
+                                    <span th:unless="${item.stockQuantity > 0}" class="badge badge-crit">0 шт.</span>
+                                </td>
+                                <td class="actions-cell">
+                                    <a class="btn btn-sm btn-edit" th:href="@{/parts/{id}/edit(id=${item.id})}">Изменить</a>
+                                    <form class="inline-form" th:action="@{/parts/{id}/delete(id=${item.id})}" method="post"
+                                          onsubmit="return confirm('Удалить запчасть из каталога?');">
+                                        <button type="submit" class="btn-danger btn-sm">Удалить</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

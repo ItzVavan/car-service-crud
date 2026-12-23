@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Дефектовочные ведомости — AutoService Pro</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/navbar :: navbar(${activePage})}"></div>
+    <div class="main-wrapper">
+        <main class="container">
+            <div class="page-header">
+                <div class="page-title-group">
+                    <h1>Дефектовочные ведомости <span class="table-pill">inspection_parts</span></h1>
+                    <p class="page-subtitle">Результаты диагностики узлов, степень износа и подобранные запчасти на замену.</p>
+                </div>
+            </div>
+            <div th:replace="~{fragments/navbar :: alerts}"></div>
+
+            <div class="crud-layout">
+                <section class="card">
+                    <h2>
+                        <span th:text="${editId == null ? 'Новая позиция' : 'Редактирование'}"></span>
+                        <span th:if="${editId != null}" class="form-mode-badge" th:text="'ID #' + ${editId}"></span>
+                    </h2>
+                    <form th:action="@{${formAction}}" th:object="${form}" method="post">
+                        <div class="form-group">
+                            <label for="inspectionId">Диагностический осмотр</label>
+                            <select id="inspectionId" th:field="*{inspectionId}">
+                                <option value="">— Выберите осмотр —</option>
+                                <option th:each="ins : ${inspections}" th:value="${ins.id}" th:text="${ins.displayLabel}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{inspectionId}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="categoryId">Категория узла</label>
+                            <select id="categoryId" th:field="*{categoryId}">
+                                <option value="">— Выберите категорию —</option>
+                                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.categoryName}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{categoryId}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="measuredWearPct">Измеренный износ (%)</label>
+                            <input id="measuredWearPct" type="number" step="0.01" min="0" max="100" th:field="*{measuredWearPct}">
+                            <p class="field-error" th:errors="*{measuredWearPct}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="recommendedPartId">Рекомендованная запчасть (необязательно)</label>
+                            <select id="recommendedPartId" th:field="*{recommendedPartId}">
+                                <option value="">— Не выбрана —</option>
+                                <option th:each="p : ${parts}" th:value="${p.id}" th:text="${p.displayLabel}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{recommendedPartId}"></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="replacementUrgency">Срочность замены</label>
+                            <select id="replacementUrgency" th:field="*{replacementUrgency}">
+                                <option th:each="u : ${urgencyOptions}" th:value="${u}" th:text="${u}"></option>
+                            </select>
+                            <p class="field-error" th:errors="*{replacementUrgency}"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button type="submit" th:text="${editId == null ? 'Добавить позицию' : 'Сохранить изменения'}"></button>
+                            <a th:if="${editId != null}" class="btn btn-secondary" th:href="@{/inspection-parts}">Отмена</a>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card">
+                    <div class="card-header">
+                        <h2>Записи дефектовки (<span th:text="${#lists.size(records)}">0</span>)</h2>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Осмотр</th>
+                                <th>Категория</th>
+                                <th>Износ</th>
+                                <th>Запчасть</th>
+                                <th>Срочность</th>
+                                <th>Действия</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${#lists.isEmpty(records)}">
+                                <td colspan="7" class="empty-state">Записей дефектовки нет.</td>
+                            </tr>
+                            <tr th:each="item : ${records}">
+                                <td class="mono muted" th:text="${item.id}"></td>
+                                <td th:text="${item.inspection.displayLabel}"></td>
+                                <td><strong th:text="${item.category.categoryName}"></strong></td>
+                                <td class="wear-cell">
+                                    <span class="wear-val" th:text="${item.measuredWearPct} + ' %'"></span>
+                                    <div class="wear-track">
+                                        <div class="wear-fill"
+                                             th:classappend="${item.replacementUrgency == 'Критическая' ? ' wear-fill-crit' : (item.replacementUrgency == 'Плановая' ? ' wear-fill-warn' : ' wear-fill-ok')}"
+                                             th:style="'width:' + ${item.measuredWearPct} + '%'"></div>
+                                    </div>
+                                </td>
+                                <td th:text="${item.recommendedPart != null ? item.recommendedPart.displayLabel : '—'}"></td>
+                                <td>
+                                    <span class="badge"
+                                          th:classappend="${item.replacementUrgency == 'Критическая' ? 'badge-crit' : (item.replacementUrgency == 'Плановая' ? 'badge-warn' : 'badge-ok')}"
+                                          th:text="${item.replacementUrgency}"></span>
+                                </td>
+                                <td class="actions-cell">
+                                    <a class="btn btn-sm btn-edit" th:href="@{/inspection-parts/{id}/edit(id=${item.id})}">Изменить</a>
+                                    <form class="inline-form" th:action="@{/inspection-parts/{id}/delete(id=${item.id})}" method="post"
+                                          onsubmit="return confirm('Удалить запись дефектовки?');">
+                                        <button type="submit" class="btn-danger btn-sm">Удалить</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

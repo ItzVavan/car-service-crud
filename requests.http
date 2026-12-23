@@ -1,0 +1,85 @@
+@baseUrl = http://localhost:8080/api
+
+### 1. Все марки автомобилей
+GET {{baseUrl}}/brands
+
+### 2. Создать новую марку (201 Created)
+POST {{baseUrl}}/brands
+Content-Type: application/json
+
+{
+  "brandName": "Hyundai",
+  "countryOrigin": "Южная Корея"
+}
+
+### 3. Проверка валидации пустой марки (400 Bad Request)
+POST {{baseUrl}}/brands
+Content-Type: application/json
+
+{
+  "brandName": "",
+  "countryOrigin": ""
+}
+
+### 4. Проверка дубликата марки (409 Conflict)
+POST {{baseUrl}}/brands
+Content-Type: application/json
+
+{
+  "brandName": "Toyota",
+  "countryOrigin": "Япония"
+}
+
+### 5. Все модели
+GET {{baseUrl}}/models
+
+### 6. Все автомобили
+GET {{baseUrl}}/cars
+
+### 7. Некорректный VIN автомобиля (400 Bad Request)
+POST {{baseUrl}}/cars
+Content-Type: application/json
+
+{
+  "vin": "123",
+  "modelId": 1,
+  "licensePlate": "Х999ХХ159",
+  "productionYear": 2022,
+  "currentMileage": -50
+}
+
+### 8. Все осмотры
+GET {{baseUrl}}/inspections
+
+### 9. Все категории запчастей
+GET {{baseUrl}}/categories
+
+### 10. Все нормативы износа
+GET {{baseUrl}}/wear-norms
+
+### 11. Все запчасти (с поиском)
+GET {{baseUrl}}/parts?search=Колодки
+
+### 12. Вся совместимость запчастей и моделей
+GET {{baseUrl}}/compatibility
+
+### 13. Все позиции дефектовки
+GET {{baseUrl}}/inspection-parts
+
+### 14. Запрос несуществующей записи (404 Not Found)
+GET {{baseUrl}}/brands/999999
+
+### 15. Автоподбор запчастей по модели (Camry XV70) и износу (85%)
+POST {{baseUrl}}/selection/recommend
+Content-Type: application/json
+
+{
+  "modelId": 1,
+  "categoryId": 1,
+  "measuredWearPct": 85.00,
+  "onlyInStock": false,
+  "preferOem": true
+}
+
+### 16. Расчёт дефектовочной сметы ремонта по осмотру №1
+GET {{baseUrl}}/selection/estimate/1

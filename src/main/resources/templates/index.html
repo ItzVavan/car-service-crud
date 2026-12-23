@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoService Pro — Панель управления</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <div th:replace="~{fragments/navbar :: navbar(${activePage})}"></div>
+    <div class="main-wrapper">
+        <main class="container">
+            <section class="hero-banner">
+                <div>
+                    <span class="hero-badge">PostgreSQL 16 · 9 связных таблиц · 3НФ</span>
+                    <h1>Система управления автосервисом и подбора запчастей</h1>
+                    <p>Единое рабочее пространство для ведения реестра автомобилей, диагностических осмотров, складского каталога и автоматического расчёта дефектовочных смет.</p>
+                </div>
+                <div class="hero-actions">
+                    <a class="btn" th:href="@{/selection}">Подбор и смета</a>
+                    <a class="btn btn-ghost-light" th:href="@{/inspections}">Новый осмотр</a>
+                    <a class="btn btn-ghost-light" th:href="@{/cars}">Реестр авто</a>
+                </div>
+            </section>
+
+            <div class="stats-grid">
+                <a class="stat-card" th:href="@{/brands}">
+                    <div class="stat-top">
+                        <span class="stat-label">1. Марки автомобилей</span>
+                    </div>
+                    <div class="stat-value" th:text="${brandCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">car_brands</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/models}">
+                    <div class="stat-top">
+                        <span class="stat-label">2. Модели автомобилей</span>
+                    </div>
+                    <div class="stat-value" th:text="${modelCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">car_models</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/cars}">
+                    <div class="stat-top">
+                        <span class="stat-label">3. Реестр автомобилей</span>
+                    </div>
+                    <div class="stat-value" th:text="${carCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">cars</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/inspections}">
+                    <div class="stat-top">
+                        <span class="stat-label">4. Журнал осмотров</span>
+                    </div>
+                    <div class="stat-value" th:text="${inspectionCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">car_inspections</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/categories}">
+                    <div class="stat-top">
+                        <span class="stat-label">5. Категории узлов</span>
+                    </div>
+                    <div class="stat-value" th:text="${categoryCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">part_categories</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/wear-norms}">
+                    <div class="stat-top">
+                        <span class="stat-label">6. Нормативы износа</span>
+                    </div>
+                    <div class="stat-value" th:text="${wearNormCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">wear_norms</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/parts}">
+                    <div class="stat-top">
+                        <span class="stat-label">7. Каталог запчастей</span>
+                    </div>
+                    <div class="stat-value" th:text="${partCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">parts</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/compatibility}">
+                    <div class="stat-top">
+                        <span class="stat-label">8. Совместимость (M:M)</span>
+                    </div>
+                    <div class="stat-value" th:text="${compatibilityCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">part_compatibility</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+                <a class="stat-card" th:href="@{/inspection-parts}">
+                    <div class="stat-top">
+                        <span class="stat-label">9. Дефектовочные ведомости</span>
+                    </div>
+                    <div class="stat-value" th:text="${defectCount}">0</div>
+                    <div class="stat-footer">
+                        <span class="stat-table-name">inspection_parts</span>
+                        <span class="stat-link-hint">Открыть →</span>
+                    </div>
+                </a>
+            </div>
+
+            <section class="card">
+                <div class="card-header">
+                    <h2>Критические позиции, требующие срочной замены</h2>
+                    <a class="btn btn-sm btn-secondary" th:href="@{/inspection-parts}">Все записи дефектовки</a>
+                </div>
+                <div th:if="${#lists.isEmpty(criticalDefects)}" class="empty-state">
+                    Критических дефектов в базе данных сейчас нет.
+                </div>
+                <div class="table-wrap" th:unless="${#lists.isEmpty(criticalDefects)}">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Осмотр</th>
+                            <th>Автомобиль</th>
+                            <th>Категория узла</th>
+                            <th>Измеренный износ</th>
+                            <th>Рекомендованная запчасть</th>
+                            <th>Срочность</th>
+                            <th>Действие</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="item : ${criticalDefects}">
+                            <td th:text="${item.inspection.displayLabel}"></td>
+                            <td><strong th:text="${item.inspection.car.model.displayName}"></strong></td>
+                            <td th:text="${item.category.categoryName}"></td>
+                            <td class="wear-cell">
+                                <span class="wear-val" th:text="${item.measuredWearPct} + ' %'"></span>
+                                <div class="wear-track">
+                                    <div class="wear-fill wear-fill-crit" th:style="'width:' + ${item.measuredWearPct} + '%'"></div>
+                                </div>
+                            </td>
+                            <td th:text="${item.recommendedPart != null ? item.recommendedPart.displayLabel : 'Не подобрана'}"></td>
+                            <td><span class="badge badge-crit" th:text="${item.replacementUrgency}"></span></td>
+                            <td>
+                                <a class="btn btn-sm btn-edit" th:href="@{/selection(inspectionId=${item.inspection.id})}">Смета осмотра</a>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+</body>
+</html>
