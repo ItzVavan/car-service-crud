@@ -14,7 +14,7 @@
             <div class="page-header">
                 <div class="page-title-group">
                     <h1>Дефектовочные ведомости <span class="table-pill">inspection_parts</span></h1>
-                    <p class="page-subtitle">Результаты диагностики узлов, степень износа и подобранные запчасти на замену.</p>
+                    <p class="page-subtitle">Учёт дефектов и износа по осмотрам с авторасчётом срочности и автоподбором совместимой запчасти.</p>
                 </div>
             </div>
             <div th:replace="~{fragments/navbar :: alerts}"></div>
@@ -34,34 +34,70 @@
                             </select>
                             <p class="field-error" th:errors="*{inspectionId}"></p>
                         </div>
+
                         <div class="form-group">
                             <label for="categoryId">Категория узла</label>
                             <select id="categoryId" th:field="*{categoryId}">
                                 <option value="">— Выберите категорию —</option>
-                                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.categoryName}"></option>
+                                <option th:each="c : ${categories}"
+                                        th:value="${c.id}"
+                                        th:text="${c.categoryName}"
+                                        th:attr="data-mode=${c.defaultDiagnosticMode.name()}"></option>
                             </select>
                             <p class="field-error" th:errors="*{categoryId}"></p>
                         </div>
+
                         <div class="form-group">
+                            <label for="diagnosticMode">Способ диагностики узла</label>
+                            <select id="diagnosticMode" th:field="*{diagnosticMode}">
+                                <option th:each="mode : ${diagnosticModes}"
+                                        th:value="${mode.name()}"
+                                        th:text="${mode.displayName}"
+                                        th:attr="data-hint=${mode.hint}"></option>
+                            </select>
+                            <div id="modeHint" class="muted" style="font-size:12px; margin-top:4px;"></div>
+                        </div>
+
+                        <div class="form-group" id="block-linear">
                             <label for="measuredWearPct">Измеренный износ (%)</label>
                             <input id="measuredWearPct" type="number" step="0.01" min="0" max="100" th:field="*{measuredWearPct}">
                             <p class="field-error" th:errors="*{measuredWearPct}"></p>
                         </div>
+
+                        <div class="form-group" id="block-binary" style="display:none;">
+                            <label for="defectCondition">Состояние узла при осмотре</label>
+                            <select id="defectCondition" th:field="*{defectCondition}">
+                                <option th:each="cond : ${defectConditions}"
+                                        th:value="${cond.name()}"
+                                        th:text="${cond.label}"></option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" id="block-mileage" style="display:none;">
+                            <label for="kmSinceReplacement">Пробег с последней замены (км)</label>
+                            <input id="kmSinceReplacement" type="number" min="0" step="500" th:field="*{kmSinceReplacement}">
+                            <p class="field-error" th:errors="*{kmSinceReplacement}"></p>
+                        </div>
+
                         <div class="form-group">
-                            <label for="recommendedPartId">Рекомендованная запчасть (необязательно)</label>
+                            <label for="recommendedPartId">Рекомендованная запчасть</label>
                             <select id="recommendedPartId" th:field="*{recommendedPartId}">
-                                <option value="">— Не выбрана —</option>
+                                <option value="">— Автоподбор (лучшая совместимая на складе) —</option>
                                 <option th:each="p : ${parts}" th:value="${p.id}" th:text="${p.displayLabel}"></option>
                             </select>
                             <p class="field-error" th:errors="*{recommendedPartId}"></p>
                         </div>
+
                         <div class="form-group">
                             <label for="replacementUrgency">Срочность замены</label>
                             <select id="replacementUrgency" th:field="*{replacementUrgency}">
-                                <option th:each="u : ${urgencyOptions}" th:value="${u}" th:text="${u}"></option>
+                                <option th:each="u : ${urgencyOptions}"
+                                        th:value="${u}"
+                                        th:text="${u == 'Авто' ? 'Автоматически (по нормативу / дефекту)' : u}"></option>
                             </select>
                             <p class="field-error" th:errors="*{replacementUrgency}"></p>
                         </div>
+
                         <div class="btn-row">
                             <button type="submit" th:text="${editId == null ? 'Добавить позицию' : 'Сохранить изменения'}"></button>
                             <a th:if="${editId != null}" class="btn btn-secondary" th:href="@{/inspection-parts}">Отмена</a>
@@ -80,7 +116,7 @@
                                 <th>ID</th>
                                 <th>Осмотр</th>
                                 <th>Категория</th>
-                                <th>Износ</th>
+                                <th>Состояние / износ</th>
                                 <th>Запчасть</th>
                                 <th>Срочность</th>
                                 <th>Действия</th>
@@ -95,7 +131,7 @@
                                 <td th:text="${item.inspection.displayLabel}"></td>
                                 <td><strong th:text="${item.category.categoryName}"></strong></td>
                                 <td class="wear-cell">
-                                    <span class="wear-val" th:text="${item.measuredWearPct} + ' %'"></span>
+                                    <span class="wear-val" th:text="${item.conditionDisplay}"></span>
                                     <div class="wear-track">
                                         <div class="wear-fill"
                                              th:classappend="${item.replacementUrgency == 'Критическая' ? ' wear-fill-crit' : (item.replacementUrgency == 'Плановая' ? ' wear-fill-warn' : ' wear-fill-ok')}"
@@ -124,5 +160,36 @@
         </main>
     </div>
 </div>
+
+<script>
+(function () {
+    const categorySelect = document.getElementById('categoryId');
+    const modeSelect = document.getElementById('diagnosticMode');
+    const hintBox = document.getElementById('modeHint');
+    const blockLinear = document.getElementById('block-linear');
+    const blockBinary = document.getElementById('block-binary');
+    const blockMileage = document.getElementById('block-mileage');
+
+    function syncBlocks() {
+        const mode = modeSelect.value;
+        blockLinear.style.display = mode === 'LINEAR_WEAR' ? 'block' : 'none';
+        blockBinary.style.display = mode === 'BINARY_DEFECT' ? 'block' : 'none';
+        blockMileage.style.display = mode === 'MILEAGE_INTERVAL' ? 'block' : 'none';
+        const opt = modeSelect.options[modeSelect.selectedIndex];
+        hintBox.textContent = opt && opt.dataset.hint ? opt.dataset.hint : '';
+    }
+
+    categorySelect.addEventListener('change', function () {
+        const opt = categorySelect.options[categorySelect.selectedIndex];
+        if (opt && opt.dataset.mode) {
+            modeSelect.value = opt.dataset.mode;
+            syncBlocks();
+        }
+    });
+
+    modeSelect.addEventListener('change', syncBlocks);
+    syncBlocks();
+})();
+</script>
 </body>
 </html>

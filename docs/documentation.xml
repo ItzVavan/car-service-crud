@@ -339,6 +339,16 @@
             <summary>Прикладной модуль автоматизированного подбора совместимых автозапчастей по модели ТС и степени износа, а также расчёта дефектовочной сметы ремонта по осмотру.</summary>
             <routes mvc="/selection" rest="/api/selection"/>
             <classes>
+                <class name="org.example.carservice.selection.model.DiagnosticMode" role="Enum">
+                    <summary>Три реальных режима диагностики узлов: LINEAR_WEAR (износ в %), BINARY_DEFECT (факт механической поломки) и MILEAGE_INTERVAL (регламент по пробегу).</summary>
+                    <methods>
+                        <method signature="detectForCategory(PartCategory category)">Автоматически определяет подходящий способ диагностики по категории узла.</method>
+                        <method signature="formatCondition(PartCategory category, BigDecimal storedWearPct)">Форматирует состояние узла в понятный для механика текст.</method>
+                    </methods>
+                </class>
+                <class name="org.example.carservice.selection.model.DefectCondition" role="Enum">
+                    <summary>Состояния узла для механической диагностики без процентов: OK (Норма), MINOR_DEFECT (Плановая), BROKEN (Критическая).</summary>
+                </class>
                 <class name="org.example.carservice.selection.dto.PartSelectionForm" role="Form DTO">
                     <summary>Параметры подбора: модель, категория узла, измеренный износ (0..100%), фильтры наличия и приоритета OEM.</summary>
                 </class>

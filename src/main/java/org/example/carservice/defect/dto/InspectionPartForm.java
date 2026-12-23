@@ -1,11 +1,15 @@
 package org.example.carservice.defect.dto;
 
 import jakarta.validation.constraints.*;
+import org.example.carservice.selection.model.DefectCondition;
+import org.example.carservice.selection.model.DiagnosticMode;
 
 import java.math.BigDecimal;
 
 /**
  * DTO-форма создания и редактирования позиции дефектовочной ведомости.
+ * Поддерживает линейный износ (%), бинарный механический дефект и расчёт по пробегу (км),
+ * а также автоматическое определение срочности ({@code "Авто"}) и автоподбор запчасти.
  */
 public class InspectionPartForm {
 
@@ -15,18 +19,24 @@ public class InspectionPartForm {
     @NotNull(message = "Выберите категорию узла")
     private Integer categoryId;
 
-    @NotNull(message = "Укажите измеренный износ (%)")
+    private DiagnosticMode diagnosticMode;
+
     @DecimalMin(value = "0.00", message = "Износ не может быть меньше 0%")
     @DecimalMax(value = "100.00", message = "Износ не может превышать 100%")
     @Digits(integer = 3, fraction = 2, message = "Максимум 3 цифры до запятой и 2 после")
     private BigDecimal measuredWearPct = BigDecimal.ZERO;
 
+    private DefectCondition defectCondition = DefectCondition.BROKEN;
+
+    @Min(value = 0, message = "Пробег с последней замены не может быть отрицательным")
+    private Integer kmSinceReplacement = 30000;
+
     private Integer recommendedPartId;
 
     @NotBlank(message = "Выберите срочность замены")
-    @Pattern(regexp = "^(Норма|Плановая|Критическая)$",
-            message = "Допустимые значения: Норма, Плановая, Критическая")
-    private String replacementUrgency = "Норма";
+    @Pattern(regexp = "^(Авто|Норма|Плановая|Критическая)$",
+            message = "Допустимые значения: Авто, Норма, Плановая, Критическая")
+    private String replacementUrgency = "Авто";
 
     public InspectionPartForm() {
     }
@@ -56,12 +66,36 @@ public class InspectionPartForm {
         this.categoryId = categoryId;
     }
 
+    public DiagnosticMode getDiagnosticMode() {
+        return diagnosticMode;
+    }
+
+    public void setDiagnosticMode(DiagnosticMode diagnosticMode) {
+        this.diagnosticMode = diagnosticMode;
+    }
+
     public BigDecimal getMeasuredWearPct() {
         return measuredWearPct;
     }
 
     public void setMeasuredWearPct(BigDecimal measuredWearPct) {
         this.measuredWearPct = measuredWearPct;
+    }
+
+    public DefectCondition getDefectCondition() {
+        return defectCondition;
+    }
+
+    public void setDefectCondition(DefectCondition defectCondition) {
+        this.defectCondition = defectCondition;
+    }
+
+    public Integer getKmSinceReplacement() {
+        return kmSinceReplacement;
+    }
+
+    public void setKmSinceReplacement(Integer kmSinceReplacement) {
+        this.kmSinceReplacement = kmSinceReplacement;
     }
 
     public Integer getRecommendedPartId() {

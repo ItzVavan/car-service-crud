@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import org.example.carservice.category.entity.PartCategory;
 import org.example.carservice.inspection.entity.CarInspection;
 import org.example.carservice.part.entity.Part;
+import org.example.carservice.selection.model.DiagnosticMode;
 
 import java.math.BigDecimal;
 
@@ -95,5 +96,17 @@ public class InspectionPart {
 
     public void setReplacementUrgency(String replacementUrgency) {
         this.replacementUrgency = replacementUrgency;
+    }
+
+    /** @return режим диагностики, характерный для категории данного узла */
+    @Transient
+    public DiagnosticMode getDiagnosticMode() {
+        return DiagnosticMode.detectForCategory(category);
+    }
+
+    /** @return понятное отображение состояния узла (без процентов для механических поломок) */
+    @Transient
+    public String getConditionDisplay() {
+        return DiagnosticMode.formatCondition(category, measuredWearPct);
     }
 }

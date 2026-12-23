@@ -9,6 +9,7 @@ public record InspectionEstimateItemDto(
         Integer recordId,
         String categoryName,
         BigDecimal measuredWearPct,
+        String conditionDisplay,
         String replacementUrgency,
         String recommendedPartLabel,
         BigDecimal unitPrice,

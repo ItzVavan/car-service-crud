@@ -13,6 +13,8 @@ import org.example.carservice.model.service.CarModelService;
 import org.example.carservice.part.entity.Part;
 import org.example.carservice.part.repository.PartRepository;
 import org.example.carservice.selection.dto.*;
+import org.example.carservice.selection.model.DefectCondition;
+import org.example.carservice.selection.model.DiagnosticMode;
 import org.example.carservice.wearnorm.entity.WearNorm;
 import org.example.carservice.wearnorm.repository.WearNormRepository;
 import org.springframework.stereotype.Service;
@@ -23,8 +25,10 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Прикладной сервис автоматизированного подбора автозапчастей по модели ТС и степени износа,
- * а также расчёта стоимости ремонта по дефектовочной ведомости осмотра.
+ * Прикладной сервис диагностики узлов, автоматизированного подбора автозапчастей
+ * и расчёта дефектовочной сметы ремонта.
+ * Поддерживает три реальных способа оценки узла: линейный износ (%),
+ * механический дефект (да/нет) и регламентный пробег (км).
  */
 @Service
 public class PartSelectionService {
@@ -32,8 +36,16 @@ public class PartSelectionService {
     /** Стандартный порог безопасного износа (%), используемый при отсутствии записи в {@code wear_norms}. */
     public static final BigDecimal DEFAULT_MAX_SAFE_WEAR_PCT = new BigDecimal("75.00");
 
-    /** Доля от предельного порога, начиная с которой рекомендуется плановая замена (70%). */
-    private static final BigDecimal PLANNED_THRESHOLD_RATIO = new BigDecimal("0.70");
+    /** Стандартный интервал регламентной замены (км), если в {@code wear_norms} запись отсутствует. */
+    public static final int DEFAULT_REPLACE_KM = 40_000;
+
+    /** Доля от предельного порога линейного износа, начиная с которой рекомендуется плановая замена (70%). */
+    private static final BigDecimal PLANNED_WEAR_RATIO = new BigDecimal("0.70");
+
+    /** Доля от регламентного пробега, начиная с которой рекомендуется плановая замена (80%). */
+    private static final BigDecimal PLANNED_MILEAGE_RATIO = new BigDecimal("0.80");
+
+    private static final BigDecimal HUNDRED = new BigDecimal("100.00");
 
     private final CarModelService modelService;
     private final PartCategoryService categoryService;
@@ -60,13 +72,17 @@ public class PartSelectionService {
     }
 
     /**
-     * Определяет уровень срочности замены узла на основе измеренного износа и норматива.
+     * Определяет уровень срочности замены узла при линейном износе.
+     *
+     * @param measuredWearPct измеренный процент износа (0..100)
+     * @param maxSafeWearPct предельно допустимый безопасный износ (%)
+     * @return {@code "Критическая"}, {@code "Плановая"} или {@code "Норма"}
      */
     public String determineUrgency(BigDecimal measuredWearPct, BigDecimal maxSafeWearPct) {
         if (measuredWearPct.compareTo(maxSafeWearPct) >= 0) {
             return "Критическая";
         }
-        BigDecimal plannedThreshold = maxSafeWearPct.multiply(PLANNED_THRESHOLD_RATIO)
+        BigDecimal plannedThreshold = maxSafeWearPct.multiply(PLANNED_WEAR_RATIO)
                 .setScale(2, RoundingMode.HALF_UP);
         if (measuredWearPct.compareTo(plannedThreshold) >= 0) {
             return "Плановая";
@@ -75,7 +91,43 @@ public class PartSelectionService {
     }
 
     /**
-     * Подбирает совместимые запчасти для указанной модели автомобиля, категории узла и износа.
+     * Рассчитывает выработку ресурса (0..100%) по пройденному пробегу относительно регламента замены.
+     *
+     * @param kmSinceReplacement пробег с последней замены (км)
+     * @param recommendedReplaceKm регламентный интервал замены (км)
+     * @return процент выработки ресурса, ограниченный сверху 100.00%
+     */
+    public BigDecimal calculateMileageWearPct(int kmSinceReplacement, int recommendedReplaceKm) {
+        if (kmSinceReplacement <= 0 || recommendedReplaceKm <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal pct = BigDecimal.valueOf(kmSinceReplacement)
+                .multiply(HUNDRED)
+                .divide(BigDecimal.valueOf(recommendedReplaceKm), 2, RoundingMode.HALF_UP);
+        return pct.compareTo(HUNDRED) > 0 ? HUNDRED : pct;
+    }
+
+    /**
+     * Определяет срочность замены расходника по пробегу с последней замены.
+     *
+     * @param kmSinceReplacement пробег с последней замены (км)
+     * @param recommendedReplaceKm регламентный пробег замены (км)
+     * @return {@code "Критическая"}, {@code "Плановая"} или {@code "Норма"}
+     */
+    public String determineMileageUrgency(int kmSinceReplacement, int recommendedReplaceKm) {
+        if (kmSinceReplacement >= recommendedReplaceKm) {
+            return "Критическая";
+        }
+        BigDecimal plannedKm = BigDecimal.valueOf(recommendedReplaceKm)
+                .multiply(PLANNED_MILEAGE_RATIO);
+        if (BigDecimal.valueOf(kmSinceReplacement).compareTo(plannedKm) >= 0) {
+            return "Плановая";
+        }
+        return "Норма";
+    }
+
+    /**
+     * Подбирает совместимые запчасти для указанной модели автомобиля, категории узла и результатов диагностики.
      */
     public PartSelectionResult selectParts(PartSelectionForm form) {
         CarModel model = modelService.findById(form.getModelId());
@@ -86,10 +138,52 @@ public class PartSelectionService {
 
         BigDecimal maxSafeWear = normOpt.map(WearNorm::getMaxSafeWearPct)
                 .orElse(DEFAULT_MAX_SAFE_WEAR_PCT);
-        Integer replaceKm = normOpt.map(WearNorm::getRecommendedReplaceKm).orElse(null);
+        int replaceKm = normOpt.map(WearNorm::getRecommendedReplaceKm)
+                .orElse(DEFAULT_REPLACE_KM);
 
-        String urgency = determineUrgency(form.getMeasuredWearPct(), maxSafeWear);
-        String verdictMessage = buildVerdictMessage(urgency, form.getMeasuredWearPct(), maxSafeWear);
+        DiagnosticMode mode = form.getDiagnosticMode() != null
+                ? form.getDiagnosticMode()
+                : DiagnosticMode.detectForCategory(category);
+
+        BigDecimal effectiveWearPct;
+        String urgency;
+        String diagnosticSummary;
+        String verdictMessage;
+
+        switch (mode) {
+            case BINARY_DEFECT -> {
+                DefectCondition condition = form.getDefectCondition() != null
+                        ? form.getDefectCondition()
+                        : DefectCondition.BROKEN;
+                effectiveWearPct = condition.getWearEquivalent();
+                urgency = condition.getUrgency();
+                diagnosticSummary = "Проверка дефекта (без %): " + condition.getLabel();
+                verdictMessage = switch (condition) {
+                    case BROKEN -> "Выявлена механическая неисправность узла (люфт, стук, течь или разрушение). Требуется немедленная замена.";
+                    case MINOR_DEFECT -> "Зафиксирован начальный механический дефект. Рекомендуется плановая замена при ближайшем ТО.";
+                    case OK -> "Механических дефектов не обнаружено. Узел исправен, замена не требуется.";
+                };
+            }
+            case MILEAGE_INTERVAL -> {
+                int km = form.getKmSinceReplacement() != null ? Math.max(0, form.getKmSinceReplacement()) : 0;
+                effectiveWearPct = calculateMileageWearPct(km, replaceKm);
+                urgency = determineMileageUrgency(km, replaceKm);
+                diagnosticSummary = "Регламент по пробегу: " + km + " км из " + replaceKm + " км (выработка " + effectiveWearPct + "%)";
+                verdictMessage = switch (urgency) {
+                    case "Критическая" -> "Пробег с последней замены (" + km + " км) достиг или превысил регламент (" + replaceKm + " км). Требуется замена расходника.";
+                    case "Плановая" -> "Пробег (" + km + " км) превышает 80% от регламента (" + replaceKm + " км). Рекомендуется плановая замена.";
+                    default -> "Пробег (" + km + " км) в пределах регламента (" + replaceKm + " км). Замена пока не требуется.";
+                };
+            }
+            default -> {
+                effectiveWearPct = form.getMeasuredWearPct() != null
+                        ? form.getMeasuredWearPct().setScale(2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                urgency = determineUrgency(effectiveWearPct, maxSafeWear);
+                diagnosticSummary = "Линейный износ: " + effectiveWearPct + "% при пороге " + maxSafeWear + "%";
+                verdictMessage = buildLinearVerdictMessage(urgency, effectiveWearPct, maxSafeWear);
+            }
+        }
 
         Comparator<RecommendedPartDto> comparator = Comparator
                 .comparing(RecommendedPartDto::inStock).reversed();
@@ -139,9 +233,11 @@ public class PartSelectionService {
                 model.getDisplayName(),
                 category.getId(),
                 category.getCategoryName(),
-                form.getMeasuredWearPct(),
+                mode,
+                diagnosticSummary,
+                effectiveWearPct,
                 maxSafeWear,
-                replaceKm,
+                normOpt.map(WearNorm::getRecommendedReplaceKm).orElse(replaceKm),
                 normOpt.isPresent(),
                 urgency,
                 verdictMessage,
@@ -200,6 +296,7 @@ public class PartSelectionService {
                     record.getId(),
                     record.getCategory().getCategoryName(),
                     record.getMeasuredWearPct(),
+                    record.getConditionDisplay(),
                     urgency,
                     partLabel,
                     price,
@@ -240,7 +337,7 @@ public class PartSelectionService {
         );
     }
 
-    private String buildVerdictMessage(String urgency, BigDecimal wearPct, BigDecimal maxSafeWear) {
+    private String buildLinearVerdictMessage(String urgency, BigDecimal wearPct, BigDecimal maxSafeWear) {
         return switch (urgency) {
             case "Критическая" -> "Износ (" + wearPct + "%) достиг или превысил предел безопасности ("
                     + maxSafeWear + "%). Требуется немедленная замена узла.";

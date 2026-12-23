@@ -1,6 +1,7 @@
 package org.example.carservice.category.entity;
 
 import jakarta.persistence.*;
+import org.example.carservice.selection.model.DiagnosticMode;
 
 /**
  * JPA-сущность функциональной категории узлов и запчастей (таблица {@code part_categories}).
@@ -62,5 +63,15 @@ public class PartCategory {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    /**
+     * Возвращает рекомендованный режим диагностики для данной категории узла.
+     *
+     * @return {@link DiagnosticMode} для шаблонов и сервисов
+     */
+    @Transient
+    public DiagnosticMode getDefaultDiagnosticMode() {
+        return DiagnosticMode.detectForCategory(this);
     }
 }

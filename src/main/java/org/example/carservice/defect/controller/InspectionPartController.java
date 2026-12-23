@@ -7,6 +7,8 @@ import org.example.carservice.defect.entity.InspectionPart;
 import org.example.carservice.defect.service.InspectionPartService;
 import org.example.carservice.inspection.service.CarInspectionService;
 import org.example.carservice.part.service.PartService;
+import org.example.carservice.selection.model.DefectCondition;
+import org.example.carservice.selection.model.DiagnosticMode;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -23,7 +25,7 @@ import java.util.List;
 @RequestMapping("/inspection-parts")
 public class InspectionPartController {
 
-    private static final List<String> URGENCY_OPTIONS = List.of("Норма", "Плановая", "Критическая");
+    private static final List<String> URGENCY_OPTIONS = List.of("Авто", "Норма", "Плановая", "Критическая");
 
     private final InspectionPartService service;
     private final CarInspectionService inspectionService;
@@ -42,7 +44,9 @@ public class InspectionPartController {
 
     @GetMapping
     public String list(Model model) {
-        model.addAttribute("form", new InspectionPartForm());
+        InspectionPartForm form = new InspectionPartForm();
+        form.setDiagnosticMode(DiagnosticMode.LINEAR_WEAR);
+        model.addAttribute("form", form);
         return populateModel(model, null);
     }
 
@@ -56,7 +60,8 @@ public class InspectionPartController {
         }
         try {
             service.create(form);
-            redirectAttributes.addFlashAttribute("successMessage", "Позиция дефектовки добавлена.");
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Позиция дефектовки добавлена (срочность и запчасть рассчитаны автоматически при выборе «Авто»).");
             return "redirect:/inspection-parts";
         } catch (DataIntegrityViolationException ex) {
             model.addAttribute("errorMessage", "Для данного осмотра эта категория узла уже зафиксирована.");
@@ -67,13 +72,19 @@ public class InspectionPartController {
     @GetMapping("/{id}/edit")
     public String editForm(@PathVariable("id") Integer id, Model model) {
         InspectionPart entity = service.findById(id);
-        model.addAttribute("form", new InspectionPartForm(
+        InspectionPartForm form = new InspectionPartForm(
                 entity.getInspection().getId(),
                 entity.getCategory().getId(),
                 entity.getMeasuredWearPct(),
                 entity.getRecommendedPart() != null ? entity.getRecommendedPart().getId() : null,
                 entity.getReplacementUrgency()
-        ));
+        );
+        DiagnosticMode detectedMode = DiagnosticMode.detectForCategory(entity.getCategory());
+        form.setDiagnosticMode(detectedMode == DiagnosticMode.BINARY_DEFECT
+                ? DiagnosticMode.BINARY_DEFECT
+                : DiagnosticMode.LINEAR_WEAR);
+        form.setDefectCondition(DefectCondition.fromStoredWear(entity.getMeasuredWearPct()));
+        model.addAttribute("form", form);
         return populateModel(model, id);
     }
 
@@ -110,6 +121,8 @@ public class InspectionPartController {
         model.addAttribute("categories", categoryService.findAll());
         model.addAttribute("parts", partService.findAll());
         model.addAttribute("urgencyOptions", URGENCY_OPTIONS);
+        model.addAttribute("diagnosticModes", DiagnosticMode.values());
+        model.addAttribute("defectConditions", DefectCondition.values());
         model.addAttribute("editId", editId);
         model.addAttribute("formAction", editId == null ? "/inspection-parts" : "/inspection-parts/" + editId + "/edit");
         return "inspection-parts/list";

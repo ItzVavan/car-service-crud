@@ -144,18 +144,20 @@ class ValidationTests {
         }
 
         @Test
-        @DisplayName("Проверяет допустимые статусы срочности и границы износа в дефектовке")
+        @DisplayName("Проверяет допустимые статусы срочности («Авто», «Норма», «Критическая») и границы износа в дефектовке")
         void defectFormValidatesUrgencyAndWear() {
             assertTrue(validator.validate(new InspectionPartForm(1, 1, new BigDecimal("85.50"), 1, "Критическая")).isEmpty());
-            assertTrue(validator.validate(new InspectionPartForm(1, 1, new BigDecimal("0.00"), null, "Норма")).isEmpty());
+            assertTrue(validator.validate(new InspectionPartForm(1, 1, new BigDecimal("0.00"), null, "Авто")).isEmpty());
             assertEquals(2, validator.validate(new InspectionPartForm(1, 1, new BigDecimal("120.50"), null, "Срочно")).size());
         }
 
         @Test
-        @DisplayName("Проверяет форму калькулятора подбора запчастей")
+        @DisplayName("Проверяет форму калькулятора подбора запчастей (включая отрицательный пробег)")
         void selectionFormValidatesInput() {
             assertTrue(validator.validate(new PartSelectionForm(1, 1, new BigDecimal("75.00"), true, true)).isEmpty());
-            assertEquals(3, validator.validate(new PartSelectionForm(null, null, new BigDecimal("105.00"), false, false)).size());
+            PartSelectionForm invalid = new PartSelectionForm(null, null, new BigDecimal("105.00"), false, false);
+            invalid.setKmSinceReplacement(-100);
+            assertEquals(4, validator.validate(invalid).size());
         }
     }
 }

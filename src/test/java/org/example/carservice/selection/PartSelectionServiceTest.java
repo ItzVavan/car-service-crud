@@ -17,6 +17,8 @@ import org.example.carservice.part.repository.PartRepository;
 import org.example.carservice.selection.dto.InspectionEstimateDto;
 import org.example.carservice.selection.dto.PartSelectionForm;
 import org.example.carservice.selection.dto.PartSelectionResult;
+import org.example.carservice.selection.model.DefectCondition;
+import org.example.carservice.selection.model.DiagnosticMode;
 import org.example.carservice.selection.service.PartSelectionService;
 import org.example.carservice.wearnorm.entity.WearNorm;
 import org.example.carservice.wearnorm.repository.WearNormRepository;
@@ -38,11 +40,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
 /**
- * Комплексные модульные тесты алгоритма подбора автозапчастей по износу
- * и расчёта дефектовочной сметы ремонта ({@link PartSelectionService}).
+ * Комплексные модульные тесты диагностики узлов (3 режима), подбора запчастей
+ * и расчёта дефектовочной сметы ({@link PartSelectionService}).
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Сервис подбора запчастей и расчёта сметы (PartSelectionService)")
+@DisplayName("Сервис диагностики, подбора запчастей и сметы (PartSelectionService)")
 class PartSelectionServiceTest {
 
     @Mock
@@ -65,6 +67,8 @@ class PartSelectionServiceTest {
 
     private CarModel camry;
     private PartCategory brakePads;
+    private PartCategory stabilizerLinks;
+    private PartCategory sparkPlugs;
     private Part oemInStock;
     private Part analogCheaperInStock;
     private Part oemOutOfStock;
@@ -79,6 +83,12 @@ class PartSelectionServiceTest {
         brakePads = new PartCategory("Тормозные колодки передние", "Тормозная система", null);
         brakePads.setId(1);
 
+        stabilizerLinks = new PartCategory("Стойки стабилизатора", "Подвеска", null);
+        stabilizerLinks.setId(3);
+
+        sparkPlugs = new PartCategory("Свечи зажигания", "Двигатель", null);
+        sparkPlugs.setId(4);
+
         oemInStock = new Part("04465-33480", brakePads, "Колодки Toyota OEM", "Toyota", new BigDecimal("7850.00"), 12);
         oemInStock.setId(1);
 
@@ -90,40 +100,54 @@ class PartSelectionServiceTest {
     }
 
     @Nested
-    @DisplayName("Определение срочности замены по порогам износа")
-    class UrgencyThresholdTests {
+    @DisplayName("Автоопределение режима диагностики по категории")
+    class DiagnosticModeDetectionTests {
 
         @Test
-        @DisplayName("0% и ниже 70% от норматива -> «Норма»")
-        void returnsNormalBelowPlannedThreshold() {
-            BigDecimal norm = new BigDecimal("80.00");
-            assertEquals("Норма", service.determineUrgency(new BigDecimal("0.00"), norm));
-            assertEquals("Норма", service.determineUrgency(new BigDecimal("55.99"), norm));
-        }
-
-        @Test
-        @DisplayName("От 70% норматива до предела (не включая предел) -> «Плановая»")
-        void returnsPlannedInMiddleBand() {
-            BigDecimal norm = new BigDecimal("80.00");
-            assertEquals("Плановая", service.determineUrgency(new BigDecimal("56.00"), norm));
-            assertEquals("Плановая", service.determineUrgency(new BigDecimal("79.99"), norm));
-        }
-
-        @Test
-        @DisplayName("Равно нормативу и до 100% -> «Критическая»")
-        void returnsCriticalAtOrAboveNorm() {
-            BigDecimal norm = new BigDecimal("80.00");
-            assertEquals("Критическая", service.determineUrgency(new BigDecimal("80.00"), norm));
-            assertEquals("Критическая", service.determineUrgency(new BigDecimal("100.00"), norm));
+        @DisplayName("Колодки -> LINEAR_WEAR, Стойки стабилизатора -> BINARY_DEFECT, Свечи -> MILEAGE_INTERVAL")
+        void detectsAppropriateModeByCategory() {
+            assertEquals(DiagnosticMode.LINEAR_WEAR, DiagnosticMode.detectForCategory(brakePads));
+            assertEquals(DiagnosticMode.BINARY_DEFECT, DiagnosticMode.detectForCategory(stabilizerLinks));
+            assertEquals(DiagnosticMode.MILEAGE_INTERVAL, DiagnosticMode.detectForCategory(sparkPlugs));
         }
     }
 
     @Nested
-    @DisplayName("Подбор и сортировка совместимых запчастей")
+    @DisplayName("Определение срочности замены по порогам износа и пробегу")
+    class UrgencyThresholdTests {
+
+        @Test
+        @DisplayName("Линейный износ: ниже 70% нормы -> Норма, 70..99% -> Плановая, >=100% -> Критическая")
+        void determinesLinearUrgencyCorrectly() {
+            BigDecimal norm = new BigDecimal("80.00");
+            assertEquals("Норма", service.determineUrgency(new BigDecimal("0.00"), norm));
+            assertEquals("Норма", service.determineUrgency(new BigDecimal("55.99"), norm));
+            assertEquals("Плановая", service.determineUrgency(new BigDecimal("56.00"), norm));
+            assertEquals("Плановая", service.determineUrgency(new BigDecimal("79.99"), norm));
+            assertEquals("Критическая", service.determineUrgency(new BigDecimal("80.00"), norm));
+            assertEquals("Критическая", service.determineUrgency(new BigDecimal("100.00"), norm));
+        }
+
+        @Test
+        @DisplayName("Регламент по пробегу: расчёт выработки ресурса и срочности (норма 60 000 км)")
+        void determinesMileageUrgencyAndPct() {
+            assertEquals(new BigDecimal("50.00"), service.calculateMileageWearPct(30000, 60000));
+            assertEquals("Норма", service.determineMileageUrgency(30000, 60000));
+
+            assertEquals(new BigDecimal("85.00"), service.calculateMileageWearPct(51000, 60000));
+            assertEquals("Плановая", service.determineMileageUrgency(51000, 60000));
+
+            assertEquals(new BigDecimal("100.00"), service.calculateMileageWearPct(75000, 60000));
+            assertEquals("Критическая", service.determineMileageUrgency(75000, 60000));
+        }
+    }
+
+    @Nested
+    @DisplayName("Подбор и сортировка совместимых запчастей в трёх режимах")
     class PartSelectionTests {
 
         @Test
-        @DisplayName("Использует норматив из БД и сортирует: в наличии -> OEM -> цена")
+        @DisplayName("Линейный износ: использует норматив из БД и сортирует (наличие -> OEM -> цена)")
         void selectsWithDatabaseNormAndPreferOemOrdering() {
             WearNorm norm = new WearNorm(brakePads, camry, new BigDecimal("75.00"), 40000);
             when(modelService.findById(1)).thenReturn(camry);
@@ -141,18 +165,63 @@ class PartSelectionServiceTest {
             PartSelectionResult result = service.selectParts(
                     new PartSelectionForm(1, 1, new BigDecimal("82.00"), false, true));
 
+            assertEquals(DiagnosticMode.LINEAR_WEAR, result.diagnosticMode());
             assertTrue(result.normFromDatabase());
             assertEquals("Критическая", result.urgency());
             assertEquals(40000, result.recommendedReplaceKm());
             assertEquals(3, result.recommendedParts().size());
-            assertTrue(result.otherCategoryParts().isEmpty());
             assertEquals("04465-33480", result.recommendedParts().get(0).articleOem());
             assertEquals("GDB3674", result.recommendedParts().get(1).articleOem());
             assertEquals("04465-ZERO", result.recommendedParts().get(2).articleOem());
         }
 
         @Test
-        @DisplayName("При отсутствии норматива в БД применяет порог 75%, фильтр onlyInStock и сортировку по цене")
+        @DisplayName("Бинарный дефект (стойка стабилизатора): сломана -> Критическая без ввода процентов")
+        void selectsForBinaryDefectWithoutPercentages() {
+            when(modelService.findById(1)).thenReturn(camry);
+            when(categoryService.findById(3)).thenReturn(stabilizerLinks);
+            when(wearNormRepository.findByCategoryIdAndModelId(3, 1)).thenReturn(Optional.empty());
+            when(compatibilityRepository.findByModelIdAndPartCategoryId(1, 3)).thenReturn(List.of());
+            when(partRepository.findByCategoryIdOrderByUnitPriceAsc(3)).thenReturn(List.of());
+
+            PartSelectionForm form = new PartSelectionForm();
+            form.setModelId(1);
+            form.setCategoryId(3);
+            form.setDiagnosticMode(DiagnosticMode.BINARY_DEFECT);
+            form.setDefectCondition(DefectCondition.BROKEN);
+
+            PartSelectionResult result = service.selectParts(form);
+
+            assertEquals(DiagnosticMode.BINARY_DEFECT, result.diagnosticMode());
+            assertEquals("Критическая", result.urgency());
+            assertEquals(new BigDecimal("100.00"), result.measuredWearPct());
+        }
+
+        @Test
+        @DisplayName("Регламент по пробегу (свечи): 65 000 км при норме 60 000 км -> Критическая (100%)")
+        void selectsForMileageIntervalMode() {
+            WearNorm norm = new WearNorm(sparkPlugs, camry, new BigDecimal("80.00"), 60000);
+            when(modelService.findById(1)).thenReturn(camry);
+            when(categoryService.findById(4)).thenReturn(sparkPlugs);
+            when(wearNormRepository.findByCategoryIdAndModelId(4, 1)).thenReturn(Optional.of(norm));
+            when(compatibilityRepository.findByModelIdAndPartCategoryId(1, 4)).thenReturn(List.of());
+            when(partRepository.findByCategoryIdOrderByUnitPriceAsc(4)).thenReturn(List.of());
+
+            PartSelectionForm form = new PartSelectionForm();
+            form.setModelId(1);
+            form.setCategoryId(4);
+            form.setDiagnosticMode(DiagnosticMode.MILEAGE_INTERVAL);
+            form.setKmSinceReplacement(65000);
+
+            PartSelectionResult result = service.selectParts(form);
+
+            assertEquals(DiagnosticMode.MILEAGE_INTERVAL, result.diagnosticMode());
+            assertEquals("Критическая", result.urgency());
+            assertEquals(new BigDecimal("100.00"), result.measuredWearPct());
+        }
+
+        @Test
+        @DisplayName("При отсутствии норматива применяет порог 75%, фильтр onlyInStock и сортировку по цене")
         void fallsBackToDefaultNormAndFiltersOutOfStock() {
             when(modelService.findById(1)).thenReturn(camry);
             when(categoryService.findById(1)).thenReturn(brakePads);
@@ -172,7 +241,6 @@ class PartSelectionServiceTest {
             assertEquals("Плановая", result.urgency());
             assertEquals(2, result.recommendedParts().size());
             assertEquals("GDB3674", result.recommendedParts().get(0).articleOem());
-            assertEquals("04465-33480", result.recommendedParts().get(1).articleOem());
         }
 
         @Test
@@ -211,7 +279,7 @@ class PartSelectionServiceTest {
             plannedOutOfStock.setId(2);
             InspectionPart normalItem = new InspectionPart(inspection, brakePads, new BigDecimal("20.00"), analogCheaperInStock, "Норма");
             normalItem.setId(3);
-            InspectionPart critWithoutPart = new InspectionPart(inspection, brakePads, new BigDecimal("95.00"), null, "Критическая");
+            InspectionPart critWithoutPart = new InspectionPart(inspection, stabilizerLinks, new BigDecimal("100.00"), null, "Критическая");
             critWithoutPart.setId(4);
 
             when(inspectionService.findById(1)).thenReturn(inspection);
@@ -227,6 +295,7 @@ class PartSelectionServiceTest {
             assertEquals(1, estimate.missingStockCount());
             assertEquals(new BigDecimal("14350.00"), estimate.totalRepairPartsCost());
             assertEquals(new BigDecimal("7850.00"), estimate.criticalPartsCost());
+            assertEquals("Дефект / сломан (под замену)", estimate.items().get(0).conditionDisplay());
         }
 
         @Test

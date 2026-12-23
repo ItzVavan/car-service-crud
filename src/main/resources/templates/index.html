@@ -132,7 +132,7 @@
                             <th>Осмотр</th>
                             <th>Автомобиль</th>
                             <th>Категория узла</th>
-                            <th>Измеренный износ</th>
+                            <th>Состояние / износ</th>
                             <th>Рекомендованная запчасть</th>
                             <th>Срочность</th>
                             <th>Действие</th>
@@ -144,7 +144,7 @@
                             <td><strong th:text="${item.inspection.car.model.displayName}"></strong></td>
                             <td th:text="${item.category.categoryName}"></td>
                             <td class="wear-cell">
-                                <span class="wear-val" th:text="${item.measuredWearPct} + ' %'"></span>
+                                <span class="wear-val" th:text="${item.conditionDisplay}"></span>
                                 <div class="wear-track">
                                     <div class="wear-fill wear-fill-crit" th:style="'width:' + ${item.measuredWearPct} + '%'"></div>
                                 </div>
